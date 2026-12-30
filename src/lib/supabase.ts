@@ -3,7 +3,12 @@ import { createClient } from '@supabase/supabase-js';
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+
+export const supabase = createClient(
+  supabaseUrl || 'https://placeholder.supabase.co',
+  supabaseAnonKey || 'placeholder-anon-key'
+);
 
 export type UserRole = 'user' | 'theater_rep' | 'restaurant_rep';
 
@@ -88,6 +93,10 @@ export interface Booking {
   created_at: string;
   payment_id?: string;
   combo_deal_id?: string;
+  theater_verified_at?: string | null;
+  restaurant_verified_at?: string | null;
+  payout_released_at?: string | null;
+  combo_payout_status?: 'not_required' | 'awaiting_theater' | 'awaiting_restaurant' | 'ready' | 'released';
   show?: Show;
 }
 
@@ -298,6 +307,8 @@ export interface DealNegotiation {
   max_party_size: number;
   terms: string;
   is_final_offer: boolean;
+  response_status: 'pending' | 'accepted' | 'declined' | 'superseded';
+  responded_at?: string;
   created_at: string;
 }
 

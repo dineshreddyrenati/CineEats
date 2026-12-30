@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Gift, Building2, UtensilsCrossed, Percent, Users, Calendar, Search, MapPin } from 'lucide-react';
+import { ArrowLeft, Gift, Building2, UtensilsCrossed, Percent, Users, Calendar, Search, MapPin } from 'lucide-react';
 import { supabase, ComboDeal, Theater, Restaurant } from '../../lib/supabase';
 
 interface Props {
   onBack: () => void;
-  onApplyCombo?: (combo: ComboDeal) => void;
+  onBookCombo?: (combo: ComboDeal) => void;
   selectedTheaterId?: string;
 }
 
-export default function ComboOffers({ onBack, onApplyCombo, selectedTheaterId }: Props) {
+export default function ComboOffers({ onBack, onBookCombo }: Props) {
   const [combos, setCombos] = useState<ComboDeal[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterBy, setFilterBy] = useState<'all' | 'theater' | 'restaurant'>('all');
+  const [filterBy, setFilterBy] = useState<'all' | 'partnership' | 'theater' | 'restaurant'>('all');
   const [filterPartner, setFilterPartner] = useState('');
 
   useEffect(() => {
@@ -20,13 +20,15 @@ export default function ComboOffers({ onBack, onApplyCombo, selectedTheaterId }:
   }, []);
 
   const loadCombos = async () => {
+    const today = new Date().toISOString().split('T')[0];
     const { data } = await supabase
       .from('combo_deals')
       .select('*, theater:theaters(*), restaurant:restaurants(*)')
       .eq('is_active', true)
       .eq('theater_approved', true)
       .eq('restaurant_approved', true)
-      .gte('valid_until', new Date().toISOString().split('T')[0])
+      .lte('valid_from', today)
+      .gte('valid_until', today)
       .order('discount_percentage', { ascending: false });
     setCombos(data || []);
     setLoading(false);
@@ -45,6 +47,7 @@ export default function ComboOffers({ onBack, onApplyCombo, selectedTheaterId }:
   // Group by theater for "By Theater" view
   const groupedByTheater = filteredCombos.reduce((acc, combo) => {
     const theaterId = combo.theater_id;
+    if (!combo.theater) return acc;
     if (!acc[theaterId]) {
       acc[theaterId] = { theater: combo.theater, combos: [] };
     }
@@ -55,6 +58,7 @@ export default function ComboOffers({ onBack, onApplyCombo, selectedTheaterId }:
   // Group by restaurant for "By Restaurant" view
   const groupedByRestaurant = filteredCombos.reduce((acc, combo) => {
     const restaurantId = combo.restaurant_id;
+    if (!combo.restaurant) return acc;
     if (!acc[restaurantId]) {
       acc[restaurantId] = { restaurant: combo.restaurant, combos: [] };
     }
@@ -63,18 +67,19 @@ export default function ComboOffers({ onBack, onApplyCombo, selectedTheaterId }:
   }, {} as Record<string, { restaurant: Restaurant; combos: ComboDeal[] }>);
 
   const theaterPartners = combos.reduce((acc, c) => {
-    if (!acc.find(t => t.id === c.theater_id)) acc.push(c.theater);
+    if (c.theater && !acc.find(t => t.id === c.theater_id)) acc.push(c.theater);
     return acc;
   }, [] as Theater[]);
 
   const restaurantPartners = combos.reduce((acc, c) => {
-    if (!acc.find(r => r.id === c.restaurant_id)) acc.push(c.restaurant);
+    if (c.restaurant && !acc.find(r => r.id === c.restaurant_id)) acc.push(c.restaurant);
     return acc;
   }, [] as Restaurant[]);
 
   // Group by partnership (unique theater-restaurant combinations)
   const groupedByPartnership = filteredCombos.reduce((acc, combo) => {
     const key = `${combo.theater_id}-${combo.restaurant_id}`;
+    if (!combo.theater || !combo.restaurant) return acc;
     if (!acc[key]) {
       acc[key] = { theater: combo.theater, restaurant: combo.restaurant, combos: [] };
     }
@@ -82,10 +87,22 @@ export default function ComboOffers({ onBack, onApplyCombo, selectedTheaterId }:
     return acc;
   }, {} as Record<string, { theater: Theater; restaurant: Restaurant; combos: ComboDeal[] }>);
 
+  const bookButton = (combo: ComboDeal) => onBookCombo ? (
+    <button
+      onClick={() => onBookCombo(combo)}
+      className="bg-amber-500 hover:bg-amber-400 text-gray-950 font-bold px-3 py-2 rounded-lg text-xs transition-all"
+    >
+      Book with Offer
+    </button>
+  ) : null;
+
   return (
     <div className="p-6 max-w-5xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
+          <button onClick={onBack} className="flex items-center gap-1 text-gray-400 hover:text-white mb-3 text-sm">
+            <ArrowLeft size={15} /> Back
+          </button>
           <h1 className="text-2xl font-bold text-white mb-1">Combo Offers</h1>
           <p className="text-gray-400">Exclusive deals from our theater & restaurant partners</p>
         </div>
@@ -105,7 +122,7 @@ export default function ComboOffers({ onBack, onApplyCombo, selectedTheaterId }:
         </div>
         <select
           value={filterBy}
-          onChange={e => { setFilterBy(e.target.value as any); setFilterPartner(''); }}
+          onChange={e => { setFilterBy(e.target.value as typeof filterBy); setFilterPartner(''); }}
           className="bg-gray-900 border border-gray-800 rounded-xl px-3 py-2.5 text-white text-sm"
         >
           <option value="all">All Offers</option>
@@ -188,9 +205,12 @@ export default function ComboOffers({ onBack, onApplyCombo, selectedTheaterId }:
                       </span>
                     </div>
                     <p className="text-gray-500 text-xs mb-3">{combo.description}</p>
-                    <div className="flex items-center justify-between text-xs text-gray-500">
-                      <span className="flex items-center gap-1"><Users size={10} /> {combo.min_ticket_count}+ tickets</span>
-                      <span className="flex items-center gap-1"><Calendar size={10} /> Till {new Date(combo.valid_until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                    <div className="flex items-center justify-between gap-3 text-xs text-gray-500">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="flex items-center gap-1"><Users size={10} /> {combo.min_ticket_count}+ tickets</span>
+                        <span className="flex items-center gap-1"><Calendar size={10} /> Till {new Date(combo.valid_until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                      </div>
+                      {bookButton(combo)}
                     </div>
                   </div>
                 ))}
@@ -228,11 +248,13 @@ export default function ComboOffers({ onBack, onApplyCombo, selectedTheaterId }:
                       </span>
                     </div>
                     <p className="text-gray-500 text-xs mb-3">{combo.description}</p>
-                    <div className="flex items-center justify-between text-xs text-gray-500">
-                      <span className="flex items-center gap-1"><Users size={10} /> {combo.min_ticket_count}+ tickets</span>
-                      <span className="flex items-center gap-1"><Calendar size={10} /> Till {new Date(combo.valid_until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                    <div className="flex items-center justify-between gap-3 text-xs text-gray-500">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="flex items-center gap-1"><Users size={10} /> {combo.min_ticket_count}+ tickets</span>
+                        <span className="flex items-center gap-1"><Calendar size={10} /> Till {new Date(combo.valid_until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                      </div>
+                      {bookButton(combo)}
                     </div>
-                    <p className="text-gray-600 text-xs mt-2">Split: Theater {combo.commission_split.theater}% | Restaurant {combo.commission_split.restaurant}%</p>
                   </div>
                 ))}
               </div>
@@ -269,9 +291,12 @@ export default function ComboOffers({ onBack, onApplyCombo, selectedTheaterId }:
                       </span>
                     </div>
                     <p className="text-gray-500 text-xs mb-3">{combo.description}</p>
-                    <div className="flex items-center justify-between text-xs text-gray-500">
-                      <span className="flex items-center gap-1"><Users size={10} /> {combo.min_ticket_count}+ tickets</span>
-                      <span className="flex items-center gap-1"><Calendar size={10} /> Till {new Date(combo.valid_until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                    <div className="flex items-center justify-between gap-3 text-xs text-gray-500">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="flex items-center gap-1"><Users size={10} /> {combo.min_ticket_count}+ tickets</span>
+                        <span className="flex items-center gap-1"><Calendar size={10} /> Till {new Date(combo.valid_until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                      </div>
+                      {bookButton(combo)}
                     </div>
                   </div>
                 ))}
@@ -313,10 +338,12 @@ export default function ComboOffers({ onBack, onApplyCombo, selectedTheaterId }:
 
               <div className="border-t border-gray-800 pt-3 flex items-center justify-between">
                 <div className="text-xs">
-                  <p className="text-gray-500">Revenue Split</p>
-                  <p className="text-gray-300">Theater: <span className="text-blue-400 font-medium">{combo.commission_split.theater}%</span> | Restaurant: <span className="text-emerald-400 font-medium">{combo.commission_split.restaurant}%</span></p>
+                  <p className="text-gray-500">Offer Type</p>
+                  <p className="text-gray-300 capitalize">{combo.offer_type.replace('_', ' ')}</p>
                 </div>
-                <span className="text-xs text-gray-600 capitalize bg-gray-800 px-2 py-1 rounded">{combo.offer_type.replace('_', ' ')}</span>
+                {bookButton(combo) || (
+                  <span className="text-xs text-gray-600 capitalize bg-gray-800 px-2 py-1 rounded">{combo.offer_type.replace('_', ' ')}</span>
+                )}
               </div>
             </div>
           ))}

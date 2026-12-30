@@ -4,6 +4,10 @@ import { supabase, Restaurant, MenuItem, CustomizationOption } from '../../lib/s
 import { useAuth } from '../../context/AuthContext';
 import TableReservation from './TableReservation';
 import OrderCheckout from './OrderCheckout';
+import SafeImage from '../shared/SafeImage';
+
+const RESTAURANT_FALLBACK_IMAGE = 'https://images.pexels.com/photos/1640777/pexels-photo-1640777.jpeg?auto=compress&cs=tinysrgb&w=800';
+const FOOD_FALLBACK_IMAGE = 'https://images.pexels.com/photos/1640777/pexels-photo-1640777.jpeg?auto=compress&cs=tinysrgb&w=200';
 
 interface CartItem {
   menuItem: MenuItem;
@@ -104,8 +108,9 @@ export default function RestaurantDetail({ restaurant, onBack, linkedBookingId }
     <div className="max-w-3xl mx-auto">
       {/* Header */}
       <div className="relative">
-        <img
-          src={restaurant.image_url || 'https://images.pexels.com/photos/1640777/pexels-photo-1640777.jpeg?auto=compress&cs=tinysrgb&w=800'}
+        <SafeImage
+          src={restaurant.image_url}
+          fallbackSrc={RESTAURANT_FALLBACK_IMAGE}
           alt={restaurant.name}
           className="w-full h-48 object-cover"
         />
@@ -200,8 +205,9 @@ export default function RestaurantDetail({ restaurant, onBack, linkedBookingId }
               const inCart = cart.find(c => c.menuItem.id === item.id);
               return (
                 <div key={item.id} className="flex items-center gap-3 bg-gray-900 rounded-xl p-3">
-                  <img
-                    src={item.image_url || 'https://images.pexels.com/photos/1640777/pexels-photo-1640777.jpeg?auto=compress&cs=tinysrgb&w=200'}
+                  <SafeImage
+                    src={item.image_url}
+                    fallbackSrc={FOOD_FALLBACK_IMAGE}
                     alt={item.name}
                     className="w-16 h-16 object-cover rounded-lg flex-shrink-0"
                   />

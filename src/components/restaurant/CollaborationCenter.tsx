@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Users, Mail, Send, CheckCircle, XCircle, MessageSquare, Clock, ArrowLeft } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Mail, Send, CheckCircle, XCircle, MessageSquare, Clock, ArrowLeft } from 'lucide-react';
 import { supabase, Theater, Restaurant, CollaborationRequest } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import RestaurantDealNegotiation from './RestaurantDealNegotiation';
@@ -13,19 +13,14 @@ export default function RestaurantCollaborationCenter({ onBack }: Props) {
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [theaters, setTheaters] = useState<Theater[]>([]);
   const [requests, setRequests] = useState<CollaborationRequest[]>([]);
-  const [activeTab, setActiveTab] = useState<'incoming' | 'outgoing' | 'new'>('incoming');
+  const [activeTab, setActiveTab] = useState<'incoming' | 'outgoing' | 'partners' | 'new'>('incoming');
   const [selectedRequest, setSelectedRequest] = useState<CollaborationRequest | null>(null);
   const [newRequest, setNewRequest] = useState({ theater_id: '', message: '' });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!user) return;
-    loadData();
-  }, [user]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setError(null);
 
     const { data: restData, error: restError } = await supabase
@@ -68,7 +63,7 @@ export default function RestaurantCollaborationCenter({ onBack }: Props) {
       } else if (requestsData) {
         // Fetch related theater and restaurant data for each request
         const enrichedRequests = await Promise.all(
-          requestsData.map(async (req: any) => {
+          requestsData.map(async (req: CollaborationRequest) => {
             let requesterTheater, requesterRestaurant, recipientTheater, recipientRestaurant;
 
             if (req.requester_type === 'theater') {
@@ -93,7 +88,20 @@ export default function RestaurantCollaborationCenter({ onBack }: Props) {
         setRequests((enrichedRequests || []) as CollaborationRequest[]);
       }
     }
-  };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    loadData();
+    const channel = supabase
+      .channel(`restaurant-collaboration-${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'collaboration_requests' }, loadData)
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [loadData, user]);
 
   const sendRequest = async () => {
     if (!restaurant || !newRequest.theater_id) {
@@ -104,14 +112,31 @@ export default function RestaurantCollaborationCenter({ onBack }: Props) {
     setSending(true);
     setError(null);
 
-    const { error: insertError } = await supabase.from('collaboration_requests').insert({
+    const { data: existingRequest } = await supabase
+      .from('collaboration_requests')
+      .select('id, status')
+      .or(`and(requester_type.eq.restaurant,requester_id.eq.${restaurant.id},recipient_type.eq.theater,recipient_id.eq.${newRequest.theater_id}),and(requester_type.eq.theater,requester_id.eq.${newRequest.theater_id},recipient_type.eq.restaurant,recipient_id.eq.${restaurant.id})`)
+      .limit(1)
+      .maybeSingle();
+
+    if (existingRequest?.status === 'pending' || existingRequest?.status === 'accepted') {
+      setError(existingRequest.status === 'pending' ? 'A collaboration request is already pending with this theater.' : 'This theater is already an accepted partner.');
+      setSending(false);
+      return;
+    }
+
+    const requestValues = {
       requester_type: 'restaurant',
       requester_id: restaurant.id,
       recipient_type: 'theater',
       recipient_id: newRequest.theater_id,
       message: newRequest.message,
       status: 'pending',
-    });
+      responded_at: null,
+    };
+    const { error: insertError } = existingRequest
+      ? await supabase.from('collaboration_requests').update(requestValues).eq('id', existingRequest.id)
+      : await supabase.from('collaboration_requests').insert(requestValues);
 
     if (insertError) {
       console.error('Error sending request:', insertError);
@@ -169,6 +194,7 @@ export default function RestaurantCollaborationCenter({ onBack }: Props) {
 
   const incomingRequests = requests.filter(r => r.recipient_type === 'restaurant' && r.recipient_id === restaurant?.id && r.status === 'pending');
   const outgoingRequests = requests.filter(r => r.requester_type === 'restaurant' && r.requester_id === restaurant?.id);
+  const activeRequests = requests.filter(r => r.status === 'accepted');
 
   if (selectedRequest) {
     return <RestaurantDealNegotiation request={selectedRequest} restaurantId={restaurant!.id} onBack={() => { setSelectedRequest(null); loadData(); }} />;
@@ -239,6 +265,12 @@ export default function RestaurantCollaborationCenter({ onBack }: Props) {
           className={`px-4 py-2 rounded-xl text-sm font-medium ${activeTab === 'new' ? 'bg-emerald-600 text-white' : 'bg-gray-900 text-gray-400 hover:bg-gray-800'}`}
         >
           Send Request
+        </button>
+        <button
+          onClick={() => { setActiveTab('partners'); setError(null); }}
+          className={`px-4 py-2 rounded-xl text-sm font-medium ${activeTab === 'partners' ? 'bg-emerald-600 text-white' : 'bg-gray-900 text-gray-400 hover:bg-gray-800'}`}
+        >
+          Accepted Partners
         </button>
       </div>
 
@@ -316,6 +348,29 @@ export default function RestaurantCollaborationCenter({ onBack }: Props) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {activeTab === 'partners' && activeRequests.length === 0 && (
+        <div className="text-center py-12 text-gray-500">
+          <MessageSquare size={32} className="mx-auto mb-3 text-gray-700" />
+          <p>No accepted partnerships yet</p>
+        </div>
+      )}
+
+      {activeTab === 'partners' && activeRequests.length > 0 && (
+        <div className="space-y-3">
+          {activeRequests.map(req => (
+            <div key={req.id} className="bg-gray-900 rounded-xl p-4 flex items-center justify-between">
+              <div>
+                <p className="text-white font-semibold">{req.requester_theater?.name || req.recipient_theater?.name || 'Theater partner'}</p>
+                <p className="text-emerald-400 text-xs mt-1">Accepted partnership</p>
+              </div>
+              <button onClick={() => setSelectedRequest(req)} className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-lg text-xs font-medium">
+                <MessageSquare size={12} /> Negotiate Offers
+              </button>
+            </div>
+          ))}
         </div>
       )}
 

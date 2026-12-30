@@ -53,8 +53,13 @@ export default function QRVerification() {
 
   const markUsed = async () => {
     if (!result?.booking) return;
-    await supabase.from('bookings').update({ booking_status: 'completed' }).eq('id', result.booking.id);
-    setResult(prev => prev ? { ...prev, valid: false, message: 'Ticket marked as used.' } : null);
+    const { data, error } = await supabase.rpc('verify_theater_booking', { target_booking_id: result.booking.id });
+    setResult(prev => prev ? {
+      ...prev,
+      valid: false,
+      booking: { ...prev.booking, booking_status: 'completed', theater_verified_at: new Date().toISOString() },
+      message: error ? error.message : (data || 'Ticket verified.'),
+    } : null);
   };
 
   return (
@@ -161,7 +166,7 @@ export default function QRVerification() {
         <AlertCircle size={16} className="text-blue-400 mt-0.5 flex-shrink-0" />
         <p className="text-gray-400 text-sm">
           Enter the 8-character booking reference from the customer's ticket, or the QR code data.
-          After verification, collect the 25% balance due and mark the ticket as used.
+          After verification, collect the 25% balance due and mark the ticket as used. Combo payouts release only after theater and restaurant verification are both complete.
         </p>
       </div>
     </div>

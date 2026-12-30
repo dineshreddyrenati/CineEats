@@ -68,6 +68,7 @@ export default function MyBookings() {
             const show = booking.show as any;
             const status = statusConfig[booking.booking_status];
             const isExpanded = expandedId === booking.id;
+            const isComboBooking = Boolean(booking.combo_deal_id);
 
             return (
               <div key={booking.id} className="bg-gray-900 rounded-xl overflow-hidden">
@@ -114,12 +115,12 @@ export default function MyBookings() {
                           <p className="text-white">₹{booking.total_amount}</p>
                         </div>
                         <div>
-                          <p className="text-gray-500 text-xs">Paid (75%)</p>
+                          <p className="text-gray-500 text-xs">{isComboBooking ? 'Paid (75%)' : 'Paid (100%)'}</p>
                           <p className="text-emerald-400 font-semibold">₹{booking.advance_paid}</p>
                         </div>
                         {booking.balance_due > 0 && (
                           <div>
-                            <p className="text-gray-500 text-xs">Pay at Theater</p>
+                            <p className="text-gray-500 text-xs">{isComboBooking ? 'Pay at Restaurant' : 'Balance Due'}</p>
                             <p className="text-amber-400">₹{booking.balance_due}</p>
                           </div>
                         )}

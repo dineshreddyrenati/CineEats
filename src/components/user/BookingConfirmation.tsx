@@ -10,6 +10,7 @@ interface Props {
   totalAmount: number;
   advancePaid: number;
   combos: ComboDeal[];
+  selectedCombo?: ComboDeal | null;
   onDone: () => void;
 }
 
@@ -33,8 +34,9 @@ function QRCodeDisplay({ data }: { data: string }) {
   );
 }
 
-export default function BookingConfirmation({ bookingRef, qrCode, show, movie, seats, totalAmount, advancePaid, combos, onDone }: Props) {
+export default function BookingConfirmation({ bookingRef, qrCode, show, movie, seats, totalAmount, advancePaid, combos, selectedCombo = null, onDone }: Props) {
   const balanceDue = totalAmount - advancePaid;
+  const payNowLabel = selectedCombo ? 'Paid Now (75%)' : 'Paid Now (100%)';
 
   return (
     <div className="p-4 md:p-6 max-w-lg mx-auto">
@@ -110,7 +112,9 @@ export default function BookingConfirmation({ bookingRef, qrCode, show, movie, s
         {/* QR Code */}
         <div className="px-4 pb-4 flex flex-col items-center">
           <QRCodeDisplay data={qrCode} />
-          <p className="text-gray-500 text-xs mt-2 text-center">Show this QR at the theater entrance</p>
+          <p className="text-gray-500 text-xs mt-2 text-center">
+            {selectedCombo ? 'Show this QR at the theater and restaurant for combo verification' : 'Show this QR at the theater entrance'}
+          </p>
         </div>
 
         {/* Payment summary */}
@@ -120,18 +124,32 @@ export default function BookingConfirmation({ bookingRef, qrCode, show, movie, s
             <span>₹{totalAmount}</span>
           </div>
           <div className="flex justify-between text-emerald-400 font-semibold mt-1">
-            <span>Paid Now (75%)</span>
+            <span>{payNowLabel}</span>
             <span>₹{advancePaid}</span>
           </div>
-          <div className="flex justify-between text-amber-400 mt-1">
-            <span>Pay at Theater (25%)</span>
-            <span>₹{balanceDue}</span>
-          </div>
+          {selectedCombo && (
+            <div className="flex justify-between text-amber-400 mt-1">
+              <span>Pay at Restaurant (25%)</span>
+              <span>₹{balanceDue}</span>
+            </div>
+          )}
         </div>
       </div>
 
+      {selectedCombo && (
+        <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 mb-5">
+          <div className="flex items-center gap-2 mb-2">
+            <Gift size={18} className="text-emerald-400" />
+            <h4 className="text-white font-semibold">{selectedCombo.title}</h4>
+          </div>
+          <p className="text-gray-300 text-sm">
+            Your payout-backed combo is locked in. Theater and restaurant partners both verify this booking before the app releases their split.
+          </p>
+        </div>
+      )}
+
       {/* Combo deals CTA */}
-      {combos.length > 0 && (
+      {!selectedCombo && combos.length > 0 && (
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 mb-5">
           <div className="flex items-center gap-2 mb-2">
             <Gift size={18} className="text-amber-400" />

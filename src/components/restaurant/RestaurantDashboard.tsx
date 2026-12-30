@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { UtensilsCrossed, LayoutDashboard, ShoppingBag, BookOpen, Calendar, TrendingUp, Settings, LogOut, Menu, Users, User } from 'lucide-react';
+import { UtensilsCrossed, LayoutDashboard, ShoppingBag, BookOpen, Calendar, TrendingUp, Settings, LogOut, Menu, Users, User, QrCode } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import RestaurantHome from './RestaurantHome';
 import MenuManager from './MenuManager';
@@ -9,8 +9,9 @@ import CommissionDashboard from './CommissionDashboard';
 import RestaurantSetup from './RestaurantSetup';
 import RestaurantCollaborationCenter from './CollaborationCenter';
 import PayoutDashboard from '../shared/PayoutDashboard';
+import ComboVerification from './ComboVerification';
 
-type Tab = 'home' | 'menu' | 'orders' | 'reservations' | 'collaborate' | 'commissions' | 'payouts' | 'setup';
+type Tab = 'home' | 'menu' | 'orders' | 'reservations' | 'verify' | 'collaborate' | 'commissions' | 'payouts' | 'setup';
 
 export default function RestaurantDashboard() {
   const { profile, signOut } = useAuth();
@@ -22,6 +23,7 @@ export default function RestaurantDashboard() {
     { id: 'menu', label: 'Menu', icon: <BookOpen size={20} /> },
     { id: 'orders', label: 'Orders', icon: <ShoppingBag size={20} /> },
     { id: 'reservations', label: 'Reservations', icon: <Calendar size={20} /> },
+    { id: 'verify', label: 'Verify Combos', icon: <QrCode size={20} /> },
     { id: 'collaborate', label: 'Collaborations', icon: <Users size={20} /> },
     { id: 'payouts', label: 'Payouts', icon: <TrendingUp size={20} /> },
     { id: 'setup', label: 'Restaurant Setup', icon: <Settings size={20} /> },
@@ -33,7 +35,9 @@ export default function RestaurantDashboard() {
       case 'menu': return <MenuManager />;
       case 'orders': return <OrderManager />;
       case 'reservations': return <ReservationManager />;
+      case 'verify': return <ComboVerification />;
       case 'collaborate': return <RestaurantCollaborationCenter onBack={() => setTab('home')} />;
+      case 'commissions': return <CommissionDashboard />;
       case 'payouts': return <PayoutDashboard partnerType="restaurant" onBack={() => setTab('home')} />;
       case 'setup': return <RestaurantSetup />;
     }

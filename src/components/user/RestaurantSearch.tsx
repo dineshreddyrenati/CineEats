@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { Search, Star, Clock, MapPin, Filter, UtensilsCrossed, ShoppingBag } from 'lucide-react';
 import { supabase, Restaurant } from '../../lib/supabase';
 import RestaurantDetail from './RestaurantDetail';
+import SafeImage from '../shared/SafeImage';
+
+const RESTAURANT_FALLBACK_IMAGE = 'https://images.pexels.com/photos/1640777/pexels-photo-1640777.jpeg?auto=compress&cs=tinysrgb&w=600';
 
 export default function RestaurantSearch() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
@@ -95,8 +98,9 @@ export default function RestaurantSearch() {
               className="bg-gray-900 rounded-xl overflow-hidden hover:ring-2 hover:ring-emerald-500/50 transition-all text-left group"
             >
               <div className="relative">
-                <img
-                  src={r.image_url || 'https://images.pexels.com/photos/1640777/pexels-photo-1640777.jpeg?auto=compress&cs=tinysrgb&w=600'}
+                <SafeImage
+                  src={r.image_url}
+                  fallbackSrc={RESTAURANT_FALLBACK_IMAGE}
                   alt={r.name}
                   className="w-full h-36 object-cover group-hover:scale-105 transition-transform duration-300"
                 />

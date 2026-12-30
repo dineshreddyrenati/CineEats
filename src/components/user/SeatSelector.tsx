@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Info, Gift } from 'lucide-react';
 import { supabase, Seat, Show, Movie, ComboDeal } from '../../lib/supabase';
-import { useAuth } from '../../context/AuthContext';
 import PaymentProcessing from './PaymentProcessing';
 import BookingConfirmation from './BookingConfirmation';
 
@@ -9,15 +8,15 @@ interface Props {
   show: Show;
   movie: Movie;
   onBack: () => void;
+  initialCombo?: ComboDeal | null;
 }
 
-export default function SeatSelector({ show, movie, onBack }: Props) {
-  const { user } = useAuth();
+export default function SeatSelector({ show, movie, onBack, initialCombo = null }: Props) {
   const [seats, setSeats] = useState<Seat[]>([]);
   const [selected, setSelected] = useState<Seat[]>([]);
   const [loading, setLoading] = useState(true);
   const [combos, setCombos] = useState<ComboDeal[]>([]);
-  const [selectedCombo, setSelectedCombo] = useState<ComboDeal | null>(null);
+  const [selectedCombo, setSelectedCombo] = useState<ComboDeal | null>(initialCombo);
 
   // Payment flow states
   const [stage, setStage] = useState<'seats' | 'payment' | 'confirmation'>('seats');
@@ -53,14 +52,26 @@ export default function SeatSelector({ show, movie, onBack }: Props) {
   };
 
   const loadCombos = async () => {
+    if (!initialCombo) {
+      setCombos([]);
+      return;
+    }
+
+    const today = new Date().toISOString().split('T')[0];
     const { data } = await supabase
       .from('combo_deals')
       .select('*, theater:theaters(*), restaurant:restaurants(*)')
       .eq('theater_id', show.theater_id)
+      .eq('id', initialCombo.id)
       .eq('is_active', true)
       .eq('theater_approved', true)
-      .eq('restaurant_approved', true);
+      .eq('restaurant_approved', true)
+      .lte('valid_from', today)
+      .gte('valid_until', today);
     setCombos(data || []);
+    if (initialCombo && data?.some(combo => combo.id === initialCombo.id)) {
+      setSelectedCombo(initialCombo);
+    }
   };
 
   const toggleSeat = (seat: Seat) => {
@@ -78,10 +89,25 @@ export default function SeatSelector({ show, movie, onBack }: Props) {
   const totalAmount = regularSeats * show.price_regular + premiumSeats * show.price_premium;
 
   // Apply combo discount
-  const discountAmount = selectedCombo ? (totalAmount * selectedCombo.discount_percentage) / 100 : 0;
+  const comboCanApply = (combo: ComboDeal) => {
+    const today = new Date().toISOString().split('T')[0];
+    return (
+      combo.is_active &&
+      combo.theater_approved &&
+      combo.restaurant_approved &&
+      combo.valid_from <= today &&
+      combo.valid_until >= today &&
+      selected.length >= combo.min_ticket_count &&
+      (!combo.max_party_size || selected.length <= combo.max_party_size)
+    );
+  };
+
+  const activeCombo = selectedCombo && comboCanApply(selectedCombo) ? selectedCombo : null;
+  const discountAmount = activeCombo ? (totalAmount * activeCombo.discount_percentage) / 100 : 0;
   const discountedTotal = totalAmount - discountAmount;
-  const advancePaid = Math.ceil(discountedTotal * 0.75);
-  const balanceDue = discountedTotal - advancePaid;
+  const advancePaid = activeCombo ? Math.ceil(discountedTotal * 0.75) : discountedTotal;
+  const balanceDue = activeCombo ? discountedTotal - advancePaid : 0;
+  const payNowLabel = activeCombo ? 'Pay Now (75%)' : 'Pay Now (100%)';
 
   const handleProceedToPayment = () => {
     if (selected.length === 0) return;
@@ -104,6 +130,7 @@ export default function SeatSelector({ show, movie, onBack }: Props) {
         totalAmount={discountedTotal}
         advancePaid={advancePaid}
         combos={combos}
+        selectedCombo={activeCombo}
         onDone={onBack}
       />
     );
@@ -115,10 +142,10 @@ export default function SeatSelector({ show, movie, onBack }: Props) {
         show={show}
         movie={movie}
         seats={selected}
-        totalAmount={totalAmount}
+        totalAmount={discountedTotal}
         advancePaid={advancePaid}
         balanceDue={balanceDue}
-        selectedCombo={selectedCombo}
+        selectedCombo={activeCombo}
         onPaymentComplete={handlePaymentComplete}
         onBack={() => setStage('seats')}
       />
@@ -216,12 +243,23 @@ export default function SeatSelector({ show, movie, onBack }: Props) {
           </h4>
           <div className="space-y-2">
             {combos.map(combo => (
+              (() => {
+                const canApply = comboCanApply(combo);
+                const message = selected.length < combo.min_ticket_count
+                  ? `Select ${combo.min_ticket_count}+ seats`
+                  : combo.max_party_size && selected.length > combo.max_party_size
+                  ? `Limited to ${combo.max_party_size} guests`
+                  : 'Deal expired';
+                return (
               <button
                 key={combo.id}
-                onClick={() => setSelectedCombo(selectedCombo?.id === combo.id ? null : combo)}
+                onClick={() => canApply && setSelectedCombo(selectedCombo?.id === combo.id ? null : combo)}
+                disabled={!canApply}
                 className={`w-full text-left p-3 rounded-xl border transition-all ${
                   selectedCombo?.id === combo.id
                     ? 'border-amber-500 bg-amber-500/10'
+                    : !canApply
+                    ? 'border-gray-800 bg-gray-900/60 opacity-60 cursor-not-allowed'
                     : 'border-gray-800 bg-gray-900 hover:bg-gray-800'
                 }`}
               >
@@ -230,14 +268,11 @@ export default function SeatSelector({ show, movie, onBack }: Props) {
                     <p className="text-white font-medium text-sm">{combo.title}</p>
                     <p className="text-gray-400 text-xs">{combo.restaurant?.name}</p>
                   </div>
-                  <span className="text-emerald-400 font-bold text-sm">-{combo.discount_percentage}%</span>
+                  <span className={canApply ? 'text-emerald-400 font-bold text-sm' : 'text-gray-500 text-xs'}>{canApply ? `-${combo.discount_percentage}%` : message}</span>
                 </div>
-                {selectedCombo?.id === combo.id && (
-                  <div className="mt-2 pt-2 border-t border-gray-700 text-xs text-gray-500">
-                    Theater: {combo.commission_split.theater}% | Restaurant: {combo.commission_split.restaurant}%
-                  </div>
-                )}
               </button>
+                );
+              })()
             ))}
           </div>
         </div>
@@ -248,27 +283,33 @@ export default function SeatSelector({ show, movie, onBack }: Props) {
         <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 mb-4">
           <div className="flex items-start gap-2 mb-3">
             <Info size={14} className="text-amber-400 mt-0.5 flex-shrink-0" />
-            <p className="text-amber-300 text-xs">75% advance payment required. Balance collected at theater.</p>
+            <p className="text-amber-300 text-xs">
+              {activeCombo
+                ? '75% advance payment required. Balance collected at restaurant.'
+                : 'Full payment required to confirm movie-only booking.'}
+            </p>
           </div>
           <div className="space-y-1.5 text-sm">
             <div className="flex justify-between text-gray-300">
               <span>Seats ({selected.map(s => s.seat_number).join(', ')})</span>
               <span>₹{totalAmount}</span>
             </div>
-            {selectedCombo && (
+            {activeCombo && (
               <div className="flex justify-between text-emerald-400">
                 <span>Combo Discount</span>
                 <span>-₹{Math.round(discountAmount)}</span>
               </div>
             )}
             <div className="flex justify-between text-emerald-400 font-semibold pt-2 border-t border-gray-700">
-              <span>Pay Now (75%)</span>
+              <span>{payNowLabel}</span>
               <span>₹{advancePaid}</span>
             </div>
-            <div className="flex justify-between text-amber-400 text-xs">
-              <span>Pay at Theater (25%)</span>
-              <span>₹{balanceDue}</span>
-            </div>
+            {activeCombo && (
+              <div className="flex justify-between text-amber-400 text-xs">
+                <span>Pay at Restaurant (25%)</span>
+                <span>₹{balanceDue}</span>
+              </div>
+            )}
           </div>
         </div>
       )}

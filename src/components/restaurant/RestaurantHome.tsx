@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ShoppingBag, BookOpen, Calendar, TrendingUp, Settings, ArrowRight, Clock, CheckCircle } from 'lucide-react';
+import { ShoppingBag, BookOpen, Calendar, TrendingUp, ArrowRight, Clock, QrCode } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 
-type Tab = 'home' | 'menu' | 'orders' | 'reservations' | 'commissions' | 'setup';
+type Tab = 'home' | 'menu' | 'orders' | 'reservations' | 'verify' | 'commissions' | 'setup';
 
 interface Props {
   onNavigate: (tab: Tab) => void;
@@ -63,6 +63,7 @@ export default function RestaurantHome({ onNavigate }: Props) {
 
   const actions: { id: Tab; label: string; desc: string; icon: React.ReactNode }[] = [
     { id: 'orders', label: 'Manage Orders', desc: 'View and update order statuses', icon: <ShoppingBag size={22} /> },
+    { id: 'verify', label: 'Verify Combos', desc: 'Confirm accepted combo bookings', icon: <QrCode size={22} /> },
     { id: 'menu', label: 'Menu Manager', desc: 'Add items, set prices & customize', icon: <BookOpen size={22} /> },
     { id: 'reservations', label: 'Reservations', desc: 'Manage table bookings', icon: <Calendar size={22} /> },
     { id: 'commissions', label: 'Commissions', desc: 'View revenue & commission reports', icon: <TrendingUp size={22} /> },

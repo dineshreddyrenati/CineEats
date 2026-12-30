@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Search, Clock, Star, Filter, ChevronRight, X } from 'lucide-react';
-import { supabase, Movie, Show } from '../../lib/supabase';
+import { Search, Clock, ChevronRight, X } from 'lucide-react';
+import { supabase, Movie, Show, ComboDeal } from '../../lib/supabase';
 import SeatSelector from './SeatSelector';
+import SafeImage from '../shared/SafeImage';
 
-export default function MovieBrowse() {
+const MOVIE_FALLBACK_IMAGE = 'https://images.pexels.com/photos/1441164/pexels-photo-1441164.jpeg?auto=compress&cs=tinysrgb&w=400';
+
+interface Props {
+  initialCombo?: ComboDeal | null;
+}
+
+export default function MovieBrowse({ initialCombo = null }: Props) {
   const [movies, setMovies] = useState<Movie[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -26,7 +33,7 @@ export default function MovieBrowse() {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate());
     const dateStr = tomorrow.toISOString().split('T')[0];
-    const { data } = await supabase
+    let query = supabase
       .from('shows')
       .select('*, theater:theaters(*)')
       .eq('movie_id', movie.id)
@@ -34,6 +41,10 @@ export default function MovieBrowse() {
       .eq('is_active', true)
       .order('show_date')
       .order('show_time');
+    if (initialCombo) {
+      query = query.eq('theater_id', initialCombo.theater_id);
+    }
+    const { data } = await query;
     setShows(data || []);
   };
 
@@ -44,14 +55,16 @@ export default function MovieBrowse() {
   });
 
   if (selectedShow) {
-    return <SeatSelector show={selectedShow} movie={selectedMovie!} onBack={() => setSelectedShow(null)} />;
+    return <SeatSelector show={selectedShow} movie={selectedMovie!} initialCombo={initialCombo} onBack={() => setSelectedShow(null)} />;
   }
 
   return (
     <div className="p-6 max-w-5xl mx-auto">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-white mb-1">Now Showing</h1>
-        <p className="text-gray-400">Pick your movie, choose your show</p>
+        <p className="text-gray-400">
+          {initialCombo ? `Pick a show at ${initialCombo.theater?.name || 'the selected theater'} to use ${initialCombo.title}` : 'Pick your movie, choose your show'}
+        </p>
       </div>
 
       {/* Search & Filter */}
@@ -102,8 +115,9 @@ export default function MovieBrowse() {
               className="bg-gray-900 rounded-xl overflow-hidden hover:ring-2 hover:ring-amber-500/50 transition-all text-left group"
             >
               <div className="relative">
-                <img
-                  src={movie.poster_url || 'https://images.pexels.com/photos/1441164/pexels-photo-1441164.jpeg?auto=compress&cs=tinysrgb&w=400'}
+                <SafeImage
+                  src={movie.poster_url}
+                  fallbackSrc={MOVIE_FALLBACK_IMAGE}
                   alt={movie.title}
                   className="w-full h-44 object-cover group-hover:scale-105 transition-transform duration-300"
                 />
@@ -135,8 +149,9 @@ export default function MovieBrowse() {
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
           <div className="bg-gray-900 rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <div className="relative">
-              <img
+              <SafeImage
                 src={selectedMovie.poster_url}
+                fallbackSrc={MOVIE_FALLBACK_IMAGE}
                 alt={selectedMovie.title}
                 className="w-full h-48 object-cover rounded-t-2xl"
               />
@@ -168,7 +183,7 @@ export default function MovieBrowse() {
                   {shows.map(show => (
                     <button
                       key={show.id}
-                      onClick={() => { setSelectedShow(show); setSelectedMovie(null); }}
+                      onClick={() => setSelectedShow(show)}
                       className="w-full flex items-center justify-between bg-gray-800 hover:bg-gray-700 rounded-xl p-3 transition-all"
                     >
                       <div className="text-left">

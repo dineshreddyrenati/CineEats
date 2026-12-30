@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Leaf, BookOpen, AlertCircle } from 'lucide-react';
 import { supabase, MenuItem, Restaurant } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
+import SafeImage from '../shared/SafeImage';
 
 const CATEGORIES = ['Starters', 'Main Course', 'Breads', 'Rice & Biryani', 'Desserts', 'Beverages', 'Soups', 'Salads', 'Snacks', 'Specials'];
+const FOOD_FALLBACK_IMAGE = 'https://images.pexels.com/photos/1640777/pexels-photo-1640777.jpeg?auto=compress&cs=tinysrgb&w=100';
 
 const DEFAULT_FORM = {
   name: '',
@@ -68,6 +70,7 @@ export default function MenuManager() {
     setSaving(true);
     const payload = {
       ...form,
+      image_url: form.image_url.trim(),
       price: parseFloat(form.price),
       restaurant_id: restaurant.id,
     };
@@ -189,6 +192,7 @@ export default function MenuManager() {
                 placeholder="https://..."
                 className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2.5 text-white placeholder-gray-600 text-sm focus:outline-none focus:border-emerald-500"
               />
+              <p className="mt-1 text-[11px] text-gray-500">Paste any direct image link, Google Drive share link, or Dropbox image link.</p>
             </div>
             <div className="col-span-2 flex gap-4">
               <label className="flex items-center gap-2 cursor-pointer">
@@ -254,8 +258,9 @@ export default function MenuManager() {
               <div className="space-y-2">
                 {catItems.map(item => (
                   <div key={item.id} className="flex items-center gap-3 bg-gray-900 rounded-xl p-3">
-                    <img
-                      src={item.image_url || 'https://images.pexels.com/photos/1640777/pexels-photo-1640777.jpeg?auto=compress&cs=tinysrgb&w=100'}
+                    <SafeImage
+                      src={item.image_url}
+                      fallbackSrc={FOOD_FALLBACK_IMAGE}
                       alt={item.name}
                       className="w-12 h-12 object-cover rounded-lg flex-shrink-0"
                     />

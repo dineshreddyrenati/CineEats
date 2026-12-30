@@ -46,10 +46,11 @@ export default function TheaterSetup() {
   const handleSave = async () => {
     if (!user || !form.name || !form.city) return;
     setSaving(true);
+    const payload = { ...form, image_url: form.image_url.trim() };
     if (theater) {
-      await supabase.from('theaters').update({ ...form }).eq('id', theater.id);
+      await supabase.from('theaters').update(payload).eq('id', theater.id);
     } else {
-      const { data } = await supabase.from('theaters').insert({ ...form, owner_id: user.id }).select().single();
+      const { data } = await supabase.from('theaters').insert({ ...payload, owner_id: user.id }).select().single();
       if (data) setTheater(data);
     }
     setSaving(false);
@@ -115,6 +116,7 @@ export default function TheaterSetup() {
             placeholder="https://..."
             className="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 text-white placeholder-gray-600 focus:outline-none focus:border-blue-500 text-sm"
           />
+          <p className="mt-1 text-xs text-gray-500">Paste any direct image link, Google Drive share link, or Dropbox image link.</p>
         </div>
 
         <div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { CreditCard, Smartphone, Building2, Shield, Lock, CheckCircle, AlertCircle } from 'lucide-react';
-import { supabase, Show, Movie, Seat, ComboDeal, Payment } from '../../lib/supabase';
+import { CreditCard, Smartphone, Building2, Shield, Lock, CheckCircle, AlertCircle, Wallet } from 'lucide-react';
+import { supabase, Show, Movie, Seat, ComboDeal } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 
 interface Props {
@@ -31,31 +31,7 @@ export default function PaymentProcessing({
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
-
-  const platformFeeRate = 0.02; // 2% platform fee
-
-  // Calculate commission split if combo deal is applied
-  const calculateCommissions = () => {
-    if (!selectedCombo) {
-      // Default: 100% goes to theater for ticket bookings
-      return {
-        theaterCommission: advancePaid - (advancePaid * platformFeeRate),
-        restaurantCommission: 0,
-        platformFee: advancePaid * platformFeeRate,
-      };
-    }
-
-    const split = selectedCombo.commission_split;
-    const theaterShare = (advancePaid * split.theater) / 100;
-    const restaurantShare = (advancePaid * split.restaurant) / 100;
-    const platformFee = advancePaid * platformFeeRate;
-
-    return {
-      theaterCommission: theaterShare - platformFee,
-      restaurantCommission: restaurantShare,
-      platformFee,
-    };
-  };
+  const payNowLabel = selectedCombo ? 'Pay Now (75%)' : 'Pay Now (100%)';
 
   const handlePayment = async () => {
     if (!user) return;
@@ -63,108 +39,23 @@ export default function PaymentProcessing({
     setError('');
 
     try {
-      // Step 1: Create payment record
-      const transactionId = `TXN${Date.now()}${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-      const commissions = calculateCommissions();
+      const { data, error: bookingError } = await supabase.rpc('book_movie_show', {
+        p_show_id: show.id,
+        p_seat_ids: seats.map(seat => seat.id),
+        p_payment_method: paymentMethod,
+        p_combo_deal_id: selectedCombo?.id || null,
+      });
 
-      const { data: payment, error: paymentError } = await supabase
-        .from('payments')
-        .insert({
-          payment_type: selectedCombo ? 'combo_booking' : 'ticket_booking',
-          reference_id: 'temp', // Will update after booking creation
-          user_id: user.id,
-          amount: advancePaid,
-          platform_fee: commissions.platformFee,
-          theater_commission: commissions.theaterCommission,
-          restaurant_commission: commissions.restaurantCommission,
-          commission_rate: selectedCombo?.commission_split.theater || 100,
-          payment_method: paymentMethod,
-          payment_status: 'completed',
-          transaction_id: transactionId,
-          completed_at: new Date().toISOString(),
-          combo_deal_id: selectedCombo?.id,
-        })
-        .select()
-        .single();
-
-      if (paymentError || !payment) {
-        throw new Error('Payment processing failed');
+      if (bookingError) {
+        throw bookingError;
       }
 
-      // Step 2: Create booking
-      const qrData = `CINEATS-${Date.now()}-${user.id.slice(0, 8)}`;
-      const { data: booking, error: bookingError } = await supabase
-        .from('bookings')
-        .insert({
-          user_id: user.id,
-          show_id: show.id,
-          total_amount: totalAmount,
-          advance_paid: advancePaid,
-          balance_due: balanceDue,
-          payment_status: 'advance_paid',
-          num_seats: seats.length,
-          qr_code: qrData,
-          payment_id: payment.id,
-          combo_deal_id: selectedCombo?.id,
-        })
-        .select()
-        .single();
-
-      if (bookingError || !booking) {
-        throw new Error('Booking creation failed');
-      }
-
-      // Step 3: Update payment with booking reference
-      await supabase
-        .from('payments')
-        .update({ reference_id: booking.id })
-        .eq('id', payment.id);
-
-      // Step 4: Create booking seats
-      await supabase.from('booking_seats').insert(
-        seats.map(s => ({ booking_id: booking.id, seat_id: s.id }))
-      );
-
-      // Step 5: Mark seats as booked
-      await supabase
-        .from('seats')
-        .update({ is_booked: true })
-        .in('id', seats.map(s => s.id));
-
-      // Step 6: Update available seats
-      await supabase
-        .from('shows')
-        .update({ available_seats: show.available_seats - seats.length })
-        .eq('id', show.id);
-
-      // Step 7: Update combo deal stats if applied
-      if (selectedCombo) {
-        await supabase
-          .from('combo_deals')
-          .update({
-            total_bookings: selectedCombo.total_bookings + 1,
-            total_revenue: selectedCombo.total_revenue + advancePaid,
-          })
-          .eq('id', selectedCombo.id);
-      }
-
-      // Step 8: Record commission for restaurant if applicable
-      if (commissions.restaurantCommission > 0) {
-        const now = new Date();
-        await supabase.from('commissions').insert({
-          restaurant_id: selectedCombo!.restaurant_id,
-          food_order_id: null,
-          commission_amount: commissions.restaurantCommission,
-          commission_rate: selectedCombo!.commission_split.restaurant,
-          order_total: advancePaid,
-          period_month: now.getMonth() + 1,
-          period_year: now.getFullYear(),
-        });
-      }
+      const booking = Array.isArray(data) ? data[0] : data;
+      if (!booking) throw new Error('Booking creation failed');
 
       setSuccess(true);
       setTimeout(() => {
-        onPaymentComplete(booking.booking_reference, qrData, payment.id);
+        onPaymentComplete(booking.booking_reference, booking.qr_code, booking.payment_id);
       }, 1500);
     } catch (err: any) {
       setError(err.message || 'Payment failed. Please try again.');
@@ -177,6 +68,7 @@ export default function PaymentProcessing({
     { id: 'card', label: 'Credit/Debit Card', icon: <CreditCard size={20} />, desc: 'Visa, Mastercard, RuPay' },
     { id: 'upi', label: 'UPI', icon: <Smartphone size={20} />, desc: 'Google Pay, PhonePe, Paytm' },
     { id: 'netbanking', label: 'Net Banking', icon: <Building2 size={20} />, desc: 'All major banks' },
+    { id: 'wallet', label: 'Wallet', icon: <Wallet size={20} />, desc: 'CineEats wallet balance' },
   ];
 
   if (success) {
@@ -220,9 +112,6 @@ export default function PaymentProcessing({
             </div>
             <span className="text-emerald-400 font-bold">-{selectedCombo.discount_percentage}%</span>
           </div>
-          <div className="mt-3 pt-3 border-t border-gray-700 text-xs">
-            <p className="text-gray-400">Revenue Split: Theater {selectedCombo.commission_split.theater}% | Restaurant {selectedCombo.commission_split.restaurant}%</p>
-          </div>
         </div>
       )}
 
@@ -239,13 +128,15 @@ export default function PaymentProcessing({
           </div>
         )}
         <div className="flex justify-between text-emerald-400 font-semibold text-base border-t border-gray-800 pt-2 mt-2">
-          <span>Pay Now (75%)</span>
+          <span>{payNowLabel}</span>
           <span>₹{advancePaid}</span>
         </div>
-        <div className="flex justify-between text-amber-400 text-xs mt-1">
-          <span>Pay at Theater</span>
-          <span>₹{balanceDue}</span>
-        </div>
+        {selectedCombo && (
+          <div className="flex justify-between text-amber-400 text-xs mt-1">
+            <span>Pay at Restaurant</span>
+            <span>₹{balanceDue}</span>
+          </div>
+        )}
       </div>
 
       {/* Payment Method Selection */}

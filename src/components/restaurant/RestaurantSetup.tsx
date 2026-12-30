@@ -52,10 +52,11 @@ export default function RestaurantSetup() {
   const handleSave = async () => {
     if (!user || !form.name || !form.city) return;
     setSaving(true);
+    const payload = { ...form, image_url: form.image_url.trim() };
     if (restaurant) {
-      await supabase.from('restaurants').update({ ...form }).eq('id', restaurant.id);
+      await supabase.from('restaurants').update(payload).eq('id', restaurant.id);
     } else {
-      const { data } = await supabase.from('restaurants').insert({ ...form, owner_id: user.id }).select().single();
+      const { data } = await supabase.from('restaurants').insert({ ...payload, owner_id: user.id }).select().single();
       if (data) setRestaurant(data);
     }
     setSaving(false);
@@ -120,6 +121,7 @@ export default function RestaurantSetup() {
             placeholder="https://images.pexels.com/..."
             className="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 text-white placeholder-gray-600 focus:outline-none focus:border-emerald-500 text-sm"
           />
+          <p className="mt-1 text-xs text-gray-500">Paste any direct image link, Google Drive share link, or Dropbox image link.</p>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
